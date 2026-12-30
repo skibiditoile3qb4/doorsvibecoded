@@ -161,9 +161,9 @@ function createRun(floorMode) {
 
 function pickState(msg) {
   return {
-    x: num(msg.x, -500, 500),
+    x: num(msg.x, -20000, 20000),
     y: num(msg.y, -10, 40, 1.65),
-    z: num(msg.z, -500, 500),
+    z: num(msg.z, -20000, 20000),
     ry: num(msg.ry, -1000, 1000),
     rp: num(msg.rp, -2, 2),
     cr: !!msg.cr,
@@ -359,6 +359,24 @@ function handleMessage(client, msg) {
       return;
     }
 
+    case 'noise': {
+      // Clients relay breaker flips / padlock rattles / pulled books to the host, whose
+      // simulation is the only one that runs monster AI. Radius is clamped to keep it safe.
+      const room = roomOf(client);
+      if (!room || !room.run) return;
+      broadcastRoom(
+        room,
+        {
+          type: 'noise',
+          x: num(msg.x, -20000, 20000),
+          z: num(msg.z, -20000, 20000),
+          radius: num(msg.radius, 1, 80, 20),
+        },
+        client.id
+      );
+      return;
+    }
+
     case 'chat': {
       const room = roomOf(client);
       if (!room) return;
@@ -376,9 +394,9 @@ function handleMessage(client, msg) {
         from: client.id,
         name: client.name,
         color: client.color,
-        x: num(msg.x, -500, 500),
+        x: num(msg.x, -20000, 20000),
         y: num(msg.y, -10, 40),
-        z: num(msg.z, -500, 500),
+        z: num(msg.z, -20000, 20000),
       });
       return;
     }
