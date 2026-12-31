@@ -147,6 +147,7 @@ function makeRoomCode() {
 function createRun(floorMode) {
   const cfg = FLOORS[floorMode];
   return {
+    dropped: new Set(),
     seed: Math.floor(Math.random() * 0xffffffff) >>> 0,
     floorMode,
     startDoor: cfg.startDoor,
@@ -301,6 +302,10 @@ function handleMessage(client, msg) {
           run.powered = true;
           accept = true;
         }
+      } else if (action === 'subdoor') {
+        // Doors open and close repeatedly; not a first-claim-wins object.
+        accept = true;
+        outData = { open: !!data.open };
       } else if (OBJECT_ACTIONS.has(action)) {
         const key = `${roomIdx}:${objId}`;
         if (!run.used.has(key)) {
@@ -425,24 +430,37 @@ function handleMessage(client, msg) {
       return;
     }
 
-    case 'give': {
+    case 'drop:add': {
       const room = roomOf(client);
-      if (!room) return;
-      const targetId = clean(msg.targetId, 24);
-      if (!room.members.has(targetId) || targetId === client.id) return;
-      const it = msg.item && typeof msg.item === 'object' ? msg.item : null;
-      if (!it) return;
-      sendTo(targetId, {
-        type: 'give',
-        from: client.id,
-        fromName: client.name,
+      if (!room || !room.run) return;
+      const id = clean(msg.id, 48);
+      const type = clean(msg.item?.type, 16);
+      if (!id || !type || room.run.dropped.has(id)) return;
+      room.run.dropped.add(id);
+      broadcastRoom(room, {
+        type: 'drop:add',
+        id,
+        door: Math.round(num(msg.door, 0, 999)),
+        x: num(msg.x, -20000, 20000),
+        y: num(msg.y, 0, 30, 1.65),
+        z: num(msg.z, -20000, 20000),
+        by: client.id,
         item: {
-          type: clean(it.type, 16),
-          charge: num(it.charge, 0, 999, 1),
-          maxCharge: num(it.maxCharge, 0, 999, 1),
-          keyDoorNumber: it.keyDoorNumber ? Math.round(num(it.keyDoorNumber, 0, 999)) : undefined,
+          type,
+          charge: num(msg.item.charge, 0, 999, 1),
+          maxCharge: num(msg.item.maxCharge, 0, 999, 1),
+          keyDoorNumber: msg.item.keyDoorNumber ? Math.round(num(msg.item.keyDoorNumber, 0, 999)) : undefined,
         },
-      });
+      }, client.id);
+      return;
+    }
+    case 'drop:remove': {
+      const room = roomOf(client);
+      if (!room || !room.run) return;
+      const id = clean(msg.id, 48);
+      if (!id || !room.run.dropped.has(id)) return;
+      room.run.dropped.delete(id);
+      broadcastRoom(room, { type: 'drop:remove', id }, client.id);
       return;
     }
 
